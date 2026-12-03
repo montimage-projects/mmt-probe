@@ -296,6 +296,13 @@ processes its share of the packets at its own pace, so the shared state sees
 packet time advance in a different order on every run. Use `thread-nb = 0`
 or `1` when an offline analysis must give the same alerts on every run.
 
+Each worker verifies the rules with its own MMT-Security engine, so a rule
+that correlates several packets needs the packets of a sequence to reach
+the same worker. To keep that true for link-layer traffic, the SMP dispatch
+sends every frame that is not IPv4 - ARP, IPv6, other ethertypes, and any
+non-IPv4 payload inside a VLAN tag - to worker 0: rules such as the
+ARP-spoofing rules 4 and 5 then give the same alerts at any `thread-nb`.
+
 ### STIX 2.1 alternative output (compile-time flag `STIX_FORMAT`)
 
 When mmt-probe is built with `make STIX_FORMAT=1` (needs `libuuid` >= 2.31

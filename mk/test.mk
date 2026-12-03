@@ -362,6 +362,22 @@ test-uninit-timer: compile
 	@echo "[TEST] uninitialised offline timer (valgrind)"
 	$(QUIET) sh $(TOP_DIR)/test/uninit-timer/check_uninit_timer.sh $(TOP_DIR)/$(APP)
 
+# Alerts independent of thread-nb (issue #60): every probe worker runs its
+# own MMT-Security engine, and the SMP dispatch read the two words after a
+# VLAN tag as an IPv4 source/destination pair whatever the tagged payload
+# was, scattering tagged ARP replies - which the spoofing rules 4 and 5
+# correlate - over the engines. Runs ./probe on a generated capture whose
+# request and two conflicting replies the old hash mapped to different
+# workers, at thread-nb 0 (the reference, must raise the alerts), 2, 4 and
+# 8 (must write the same alerts, order aside), checking no packet is
+# dropped and no run crashes. Skipped on a build without SECURITY_MODULE
+# or without rules 4 and 5 installed. The compile prerequisite keeps a
+# parallel `make -j test` on a clean tree from racing the build.
+.PHONY: test-arp-threadnb
+test-arp-threadnb: compile
+	@echo "[TEST] ARP alerts vs thread-nb"
+	$(QUIET) sh $(TOP_DIR)/test/arp-threadnb/check_arp_threadnb.sh $(TOP_DIR)/$(APP)
+
 .PHONY: test
-test: test-stix test-report-overflow-stix test-snaplen test-crash test-report-overflow test-dynconf-reply test-online-signals test-errno-signal test-double-signal test-hash test-file-output-unset test-output-format test-sysreport-channel test-sysreport-period test-alert-delivery test-mqtt-output test-mqtt-dead-channel test-uninit-timer
+test: test-stix test-report-overflow-stix test-snaplen test-crash test-report-overflow test-dynconf-reply test-online-signals test-errno-signal test-double-signal test-hash test-file-output-unset test-output-format test-sysreport-channel test-sysreport-period test-alert-delivery test-mqtt-output test-mqtt-dead-channel test-uninit-timer test-arp-threadnb
 	@:

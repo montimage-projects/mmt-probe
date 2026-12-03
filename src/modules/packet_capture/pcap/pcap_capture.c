@@ -80,6 +80,7 @@ static inline uint32_t _get_packet_hash_number( const uint8_t *packet, size_t pk
 	uint32_t ip_src, ip_dst;
 	uint16_t port_src, port_dst;
 	uint16_t ip_offset;
+	uint16_t inner_proto; //ethertype after a VLAN tag
 	uint8_t proto_id; //ID of protocol after IP
 
 	if ( unlikely( pkt_len < 38))
@@ -97,6 +98,14 @@ static inline uint32_t _get_packet_hash_number( const uint8_t *packet, size_t pk
 		break;
 	//vlan
 	case ETHERTYPE_VLAN:
+		//the ethertype after the 4-byte tag decides whether the payload is
+		// an IPv4 packet to hash by tuple. Anything else - tagged ARP, IPv6,
+		// ... - gets hash 0 like an untagged non-IP frame: all its packets go
+		// to the same worker, so a single security engine sees the whole
+		// sequence (e.g. the ARP replies that the spoofing rules correlate)
+		memcpy( &inner_proto, &packet[16], sizeof( inner_proto ));
+		if( ntohs( inner_proto ) != ETHERTYPE_IP )
+			return 0;
 		ip_offset = 30;
 		break;
 	default:
