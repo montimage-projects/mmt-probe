@@ -248,7 +248,7 @@ static inline cfg_t *_load_cfg_from_file(const char *filename) {
 			CFG_BOOL("enable", false, CFGF_NONE),
 			CFG_BOOL("report-rule-description", true, CFGF_NONE),
 			CFG_INT("thread-nb",    0, CFGF_NONE),
-			CFG_BOOL("shed-on-overload", true, CFGF_NONE),
+			CFG_BOOL("shed-on-overload", false, CFGF_NONE),
 			CFG_STR("rules-mask",   0, CFGF_NONE),
 			CFG_STR("exclude-rules",   0, CFGF_NONE),
 			CFG_STR("stix-priority",   0, CFGF_NONE),

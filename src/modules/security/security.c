@@ -38,6 +38,7 @@
 #include <tcpip/mmt_tcpip.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <inttypes.h>
 
 #include "../../lib/memory.h"
 #include "../../lib/log.h"
@@ -144,6 +145,22 @@ static inline bool _extract_data_for_specific_attribute(security_context_t *cont
 	return true;
 }
 
+static inline void _end_overload_shedding( security_context_t *context ){
+	if( !context->overload_shedding )
+		return;
+
+	uint16_t worker_index = 0;
+	if( context->dpi_context != NULL )
+		worker_index = context->dpi_context->worker_index;
+
+	log_write( LOG_WARNING,
+			"Worker %u: DPI session overload shedding episode %"PRIu64" ended: %"PRIu64" sessions were not verified",
+			(unsigned) worker_index, context->overload_episode, context->overload_shed_sessions );
+	context->overload_shedding = false;
+	context->overload_shed_sessions = 0;
+	context->overload_last_shed_session_id = 0;
+}
+
 /**
  * This function is called by mmt-dpi for each incoming packet containing registered proto/att.
  * It gets interested information from the #ipkacet to a message then sends the
@@ -160,20 +177,32 @@ static int _security_packet_handler( const ipacket_t *ipacket, void *args ) {
 	if( context->config->shed_on_overload && context->dpi_context != NULL ){
 		const dpi_context_t *dpi_context = (const dpi_context_t *) context->dpi_context;
 		if( dpi_context->session_timeout_overloaded ){
+			if( !context->overload_shedding ){
+				context->overload_shedding = true;
+				context->overload_episode++;
+				context->overload_shed_sessions = 0;
+				context->overload_last_shed_session_id = 0;
+				log_write( LOG_WARNING,
+						"Worker %u: DPI session overload shedding episode %"PRIu64" started: security verification of new sessions is suspended",
+						(unsigned) dpi_context->worker_index, context->overload_episode );
+			}
+
 			bool shed_packet = ipacket->session != NULL;
-			if( shed_packet )
-				shed_packet = get_session_id( ipacket->session ) > dpi_context->session_timeout_overload_max_session_id;
+			uint64_t shed_session_id = 0;
 			if( shed_packet ){
-				if( !context->overload_shedding ){
-					context->overload_shedding = true;
-					log_write( LOG_WARNING, "Worker security verification of sessions created during the DPI session overload is suspended" );
+				shed_session_id = get_session_id( ipacket->session );
+				shed_packet = shed_session_id != (uint64_t) -1
+						&& shed_session_id > dpi_context->session_timeout_overload_max_session_id;
+			}
+			if( shed_packet ){
+				if( shed_session_id > context->overload_last_shed_session_id ){
+					context->overload_last_shed_session_id = shed_session_id;
+					context->overload_shed_sessions++;
 				}
 				return 0;
 			}
-		}else if( context->overload_shedding ){
-			context->overload_shedding = false;
-			log_write( LOG_WARNING, "Worker security verification is no longer suspended for newly created sessions" );
-		}
+		}else
+			_end_overload_shedding( context );
 	}
 
 	uint64_t session_id = 0;
@@ -492,6 +521,8 @@ size_t security_worker_release( security_context_t* ret ){
 
 	if( unlikely( ret == NULL || ret->sec_handler == NULL ) )
 		return 0;
+
+	_end_overload_shedding( ret );
 
 	alerts_count = mmt_sec_unregister( ret->sec_handler );
 

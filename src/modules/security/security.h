@@ -20,6 +20,9 @@ typedef struct security_context_struct{
 
 	struct dpi_context_struct *dpi_context;
 	bool overload_shedding;
+	uint64_t overload_episode;
+	uint64_t overload_shed_sessions;
+	uint64_t overload_last_shed_session_id;
 
 	mmt_sec_handler_t *sec_handler;
 

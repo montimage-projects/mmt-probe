@@ -836,6 +836,7 @@ thread-queue = 1024
 security {
 	enable = true
 	thread-nb = 0
+	shed-on-overload = true
 	exclude-rules = ""
 	rules-mask = ""
 	output-channel = {file}
@@ -861,6 +862,7 @@ EOF
 			#the 200 alerts are raised in the first frames and still
 			# buffered or in the engine when the repeats land: a skipped
 			# drain loses them
+			sleep 0.2
 			kill -INT "$ppid" 2>/dev/null || true
 			repeat_signal "$ppid" INT 200
 			wait_pid "dbsig-sec" "$WRAPPER_PID" "$ppid"
