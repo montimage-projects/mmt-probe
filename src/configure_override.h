@@ -252,10 +252,16 @@ DECLARE_CONF_ATT(
 	(CONF_ATT__BEHAVIOUR__OUTPUT_FILE,  "behaviour.output-file",  &conf->reports.behaviour->filename, CHAR_STAR),
 	(CONF_ATT__BEHAVIOUR__RETAIN_FILES, "behaviour.retain-files", &conf->reports.behaviour->retained_files_count, UINT16_T),
 
+	(CONF_ATT__SESSION_TIMEOUT__OVERLOAD_ACTIVE_SESSIONS, "session-timeout.overload-active-sessions",
+			&conf->session_timeout->overload_active_sessions, UINT32_T),
+	(CONF_ATT__SESSION_TIMEOUT__OVERLOAD_SESSION_TIMEOUT, "session-timeout.overload-session-timeout",
+			&conf->session_timeout->overload_session_timeout, UINT32_T),
+
 #ifdef SECURITY_MODULE
 	//security
 	(CONF_ATT__SECURITY__ENABLE,        "security.enable",          &conf->reports.security->is_enable,      BOOL ),
 	(CONF_ATT__SECURITY__THREAD_NB,     "security.thread-nb",       &conf->reports.security->threads_size,   UINT16_T),
+	(CONF_ATT__SECURITY__SHED_ON_OVERLOAD, "security.shed-on-overload", &conf->reports.security->shed_on_overload, BOOL),
 	(CONF_ATT__SECURITY__EXCLUDE_RULES, "security.exclude-rules",   &conf->reports.security->excluded_rules, CHAR_STAR),
 	(CONF_ATT__SECURITY__RULES_MASK,    "security.rules-mask",      &conf->reports.security->rules_mask,     CHAR_STAR),
 	(CONF_ATT__SECURITY__STIX_PRIORITY, "security.stix-priority",   &conf->reports.security->stix_priority,  CHAR_STAR),

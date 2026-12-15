@@ -30,6 +30,7 @@
 
 
 #include "security.h"
+#include "../dpi/dpi.h"
 //dpi_message_set_data function to set data to message_t
 #include <dpi_message_t.h>
 
@@ -155,6 +156,25 @@ static int _security_packet_handler( const ipacket_t *ipacket, void *args ) {
 	security_context_t *context = (security_context_t *)args;
 
 	MUST_NOT_OCCUR( context == NULL, "args parameter must not be NULL"); //this must not happen
+
+	if( context->config->shed_on_overload && context->dpi_context != NULL ){
+		const dpi_context_t *dpi_context = (const dpi_context_t *) context->dpi_context;
+		if( dpi_context->session_timeout_overloaded ){
+			bool shed_packet = ipacket->session != NULL;
+			if( shed_packet )
+				shed_packet = get_session_id( ipacket->session ) > dpi_context->session_timeout_overload_max_session_id;
+			if( shed_packet ){
+				if( !context->overload_shedding ){
+					context->overload_shedding = true;
+					log_write( LOG_WARNING, "Worker security verification of sessions created during the DPI session overload is suspended" );
+				}
+				return 0;
+			}
+		}else if( context->overload_shedding ){
+			context->overload_shedding = false;
+			log_write( LOG_WARNING, "Worker security verification is no longer suspended for newly created sessions" );
+		}
+	}
 
 	uint64_t session_id = 0;
 

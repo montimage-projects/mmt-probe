@@ -201,6 +201,8 @@ void worker_on_start( worker_context_t *worker_context ){
 		worker_context->output,
 		config->is_enable_tcp_reassembly
 		);
+	if( worker_context->security != NULL )
+		worker_context->security->dpi_context = (struct dpi_context_struct *) worker_context->dpi_context;
 #endif
 
 #ifdef LICENSE_CHECK

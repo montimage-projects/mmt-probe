@@ -179,6 +179,8 @@ static inline cfg_t *_load_cfg_from_file(const char *filename) {
 			CFG_INT("long-session-timeout", 600, CFGF_NONE),
 			CFG_INT("short-session-timeout", 15, CFGF_NONE),
 			CFG_INT("live-session-timeout", 1500, CFGF_NONE),
+			CFG_INT("overload-active-sessions", 100000, CFGF_NONE),
+			CFG_INT("overload-session-timeout", 1, CFGF_NONE),
 			CFG_END()
 	};
 
@@ -246,6 +248,7 @@ static inline cfg_t *_load_cfg_from_file(const char *filename) {
 			CFG_BOOL("enable", false, CFGF_NONE),
 			CFG_BOOL("report-rule-description", true, CFGF_NONE),
 			CFG_INT("thread-nb",    0, CFGF_NONE),
+			CFG_BOOL("shed-on-overload", true, CFGF_NONE),
 			CFG_STR("rules-mask",   0, CFGF_NONE),
 			CFG_STR("exclude-rules",   0, CFGF_NONE),
 			CFG_STR("stix-priority",   0, CFGF_NONE),
@@ -445,6 +448,15 @@ static inline long int _cfg_getint( cfg_t *cfg, const char *ident, long int min,
 
 	if( val == def_val ){
 		log_write( LOG_INFO, "Used default value %ld for %s", replaced_val, ident );
+		return replaced_val;
+	}
+	return val;
+}
+
+static inline uint32_t _cfg_getuint32( cfg_t *cfg, const char *ident, uint32_t min, uint32_t max, uint32_t replaced_val ){
+	long int val = cfg_getint( cfg, ident );
+	if( val < min || val > max ){
+		log_write( LOG_WARNING, "Not expected %ld for %s. Used default value %u.", val, ident, replaced_val );
 		return replaced_val;
 	}
 	return val;
@@ -1123,6 +1135,7 @@ static inline security_conf_t *_parse_security_block( cfg_t *cfg ){
 	ret->is_enable = cfg_getbool( cfg, "enable" );
 	ret->is_report_rule_description = cfg_getbool( cfg, "report-rule-description" );
 	ret->threads_size = cfg_getint( cfg, "thread-nb" );
+	ret->shed_on_overload = cfg_getbool( cfg, "shed-on-overload" );
 	ret->excluded_rules = _cfg_get_str(cfg, "exclude-rules" );
 	ret->rules_mask = _cfg_get_str(cfg, "rules-mask" );
 	ret->stix_priority = _cfg_get_str(cfg, "stix-priority" );
@@ -1169,10 +1182,12 @@ static inline session_timeout_conf_t *_parse_session_timeout_block( cfg_t *cfg )
 		return NULL;
 
 	session_timeout_conf_t *ret = mmt_alloc( sizeof( session_timeout_conf_t ));
-	ret->default_session_timeout = _cfg_getint( cfg, "default-session-timeout", 0, 60000, 0,   60 );
-	ret->live_session_timeout    = _cfg_getint( cfg, "live-session-timeout",    0, 60000, 0, 1500 );
-	ret->long_session_timeout    = _cfg_getint( cfg, "long-session-timeout",    0, 60000, 0,  600 );
-	ret->short_session_timeout   = _cfg_getint( cfg, "short-session-timeout",   0, 60000, 0,   15 );
+	ret->default_session_timeout  = _cfg_getint( cfg, "default-session-timeout",  0, 60000, 0,      60 );
+	ret->live_session_timeout     = _cfg_getint( cfg, "live-session-timeout",     0, 60000, 0,    1500 );
+	ret->long_session_timeout     = _cfg_getint( cfg, "long-session-timeout",     0, 60000, 0,     600 );
+	ret->short_session_timeout    = _cfg_getint( cfg, "short-session-timeout",    0, 60000, 0,      15 );
+	ret->overload_active_sessions = _cfg_getuint32( cfg, "overload-active-sessions", 0, 100000000, 100000 );
+	ret->overload_session_timeout = _cfg_getuint32( cfg, "overload-session-timeout", 1, 60000,           1 );
 	return ret;
 }
 

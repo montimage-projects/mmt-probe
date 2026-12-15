@@ -89,6 +89,10 @@ typedef struct dpi_context_struct{
 
 	// this timer is fired to tell dpi to perform its session reports
 	ms_timer_t stat_timer;
+
+	bool session_timeout_overloaded;
+	uint64_t max_session_id_seen;
+	uint64_t session_timeout_overload_max_session_id;
 }dpi_context_t;
 
 //the instances of this structure are used on session scope: during session period

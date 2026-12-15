@@ -18,6 +18,9 @@
 typedef struct security_context_struct{
 	mmt_handler_t *dpi_handler;
 
+	struct dpi_context_struct *dpi_context;
+	bool overload_shedding;
+
 	mmt_sec_handler_t *sec_handler;
 
 	const proto_attribute_t **proto_atts;
