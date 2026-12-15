@@ -11,10 +11,15 @@ THRESHOLD=${THRESHOLD:-100}
 OVERLOAD_TIMEOUT=${OVERLOAD_TIMEOUT:-1}
 PROTECTED_MAX=${PROTECTED_MAX:-4500}
 CONTROL_MIN=${CONTROL_MIN:-11000}
+CLASSIFIED_FLOWS=${CLASSIFIED_FLOWS:-4000}
+CLASSIFIED_RATE=${CLASSIFIED_RATE:-1000}
+CLASSIFIED_MAX=${CLASSIFIED_MAX:-2600}
+CLASSIFIED_MAX_GROWTH=${CLASSIFIED_MAX_GROWTH:-250}
 RUN_TIMEOUT=${RUN_TIMEOUT:-120}
 
 SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 GEN=$SELF_DIR/gen_pcap.py
+GEN_CLASSIFIED=$SELF_DIR/gen_classified_pcap.py
 
 CLEAN=0
 if [ -z "$WORK_DIR" ]; then
@@ -38,6 +43,9 @@ command -v python3 >/dev/null || fail "python3 not found"
 
 PCAP=$WORK_DIR/synurg-flood.pcap
 python3 "$GEN" "$PCAP" "$PACKETS" "$RATE" || fail "cannot generate $PCAP"
+CLASSIFIED_PCAP=$WORK_DIR/classified-http-flood.pcap
+python3 "$GEN_CLASSIFIED" "$CLASSIFIED_PCAP" "$CLASSIFIED_FLOWS" "$CLASSIFIED_RATE" \
+	|| fail "cannot generate $CLASSIFIED_PCAP"
 
 write_conf() {
 	cat > "$1" <<EOF
@@ -48,7 +56,7 @@ stats-period = 1
 enable-report-version-info = false
 input {
 	mode = OFFLINE
-	source = "$PCAP"
+	source = "$3"
 	snap-len = 0
 	buffer-size = 0
 	timeout = 0
@@ -105,13 +113,14 @@ PY
 
 run_case() {
 	name=$1
-	shift
+	pcap=$2
+	shift 2
 	outdir=$WORK_DIR/$name-reports
 	mkdir -p "$outdir"
 	conf=$WORK_DIR/$name.conf
 	log=$WORK_DIR/$name.log
-	write_conf "$conf" "$outdir"
-	timeout -s KILL "$RUN_TIMEOUT" "$PROBE" -c "$conf" -t "$PCAP" "$@" >"$log" 2>&1
+	write_conf "$conf" "$outdir" "$pcap"
+	timeout -s KILL "$RUN_TIMEOUT" "$PROBE" -c "$conf" -t "$pcap" "$@" >"$log" 2>&1
 	rc=$?
 	set -- $(max_active "$outdir")
 	maximum=${1:-0}
@@ -124,8 +133,9 @@ nb_run=0
 
 check_case() {
 	name=$1
-	shift
-	result=$(run_case "$name" "$@")
+	pcap=$2
+	shift 2
+	result=$(run_case "$name" "$pcap" "$@")
 	rc=$(printf '%s' "$result" | awk '{print $1}')
 	maximum=$(printf '%s' "$result" | awk '{print $2}')
 	rows=$(printf '%s' "$result" | awk '{print $3}')
@@ -149,10 +159,69 @@ check_case() {
 	fi
 }
 
-check_case protected \
+check_case protected "$PCAP" \
 	-X session-timeout.overload-active-sessions="$THRESHOLD" \
 	-X session-timeout.overload-session-timeout="$OVERLOAD_TIMEOUT"
-check_case control -X session-timeout.overload-active-sessions=0
+check_case control "$PCAP" -X session-timeout.overload-active-sessions=0
+
+active_growth_by_second() {
+	python3 - "$1" <<'PY'
+import csv
+import glob
+import sys
+
+by_second = {}
+for name in glob.glob(sys.argv[1] + "/*data.csv"):
+    with open(name, newline="", errors="replace") as handle:
+        for row in csv.reader(handle):
+            if len(row) > 8 and row[0] == "100":
+                second = int(float(row[3]))
+                by_second[second] = max(by_second.get(second, 0), int(row[8]))
+values = [by_second[second] for second in sorted(by_second)]
+growth = 0
+if len(values) > 2:
+    growth = max(values[2:]) - values[2]
+print(growth, len(values), ",".join(str(value) for value in values) if values else "none")
+PY
+}
+
+# HTTP classification applies the long timeout after the GET. The final packet
+# of each flow arrives in a later whole second, so an unfixed probe refreshes
+# the milestone with that long timeout and the active count keeps growing by
+# CLASSIFIED_RATE each second. With the timeout preserved, whole-second expiry
+# granularity still lets the first two seconds reach about one and then two
+# seconds worth of flows, but the series must stop growing afterwards.
+check_classified_case() {
+	name=classified
+	result=$(run_case "$name" "$CLASSIFIED_PCAP" \
+		-X session-timeout.overload-active-sessions="$THRESHOLD" \
+		-X session-timeout.overload-session-timeout="$OVERLOAD_TIMEOUT")
+	rc=$(printf '%s' "$result" | awk '{print $1}')
+	maximum=$(printf '%s' "$result" | awk '{print $2}')
+	rows=$(printf '%s' "$result" | awk '{print $3}')
+	log=$(printf '%s' "$result" | awk '{print $4}')
+	shape=$(active_growth_by_second "$WORK_DIR/$name-reports")
+	growth=$(printf '%s' "$shape" | awk '{print $1}')
+	points=$(printf '%s' "$shape" | awk '{print $2}')
+	series=$(printf '%s' "$shape" | awk '{print $3}')
+	nb_run=$((nb_run + 1))
+	problems=""
+	[ "$rc" -eq 0 ] || problems="$problems exit=$rc"
+	grep -q "reached to the end of pcap file" "$log" || problems="$problems no-eof"
+	[ "$rows" -gt 0 ] || problems="$problems no-session-reports"
+	grep -q "active sessions reached the overload threshold" "$log" || problems="$problems no-overload-log"
+	[ "$points" -ge 4 ] || problems="$problems active-series-points=$points<4"
+	[ "$maximum" -le "$CLASSIFIED_MAX" ] || problems="$problems max-active=$maximum>$CLASSIFIED_MAX"
+	[ "$growth" -le "$CLASSIFIED_MAX_GROWTH" ] || problems="$problems late-growth=$growth>$CLASSIFIED_MAX_GROWTH"
+	if [ -z "$problems" ]; then
+		echo "PASS $name (max-active=$maximum late-growth=$growth active-by-second=$series)"
+	else
+		echo "FAIL $name:$problems active-by-second=$series (log: $log)"
+		nb_fail=$((nb_fail + 1))
+	fi
+}
+
+check_classified_case
 
 expect_reject() {
 	name=$1
@@ -161,7 +230,7 @@ expect_reject() {
 	nb_run=$((nb_run + 1))
 	conf=$WORK_DIR/reject-$name.conf
 	mkdir -p "$WORK_DIR/reject-$name-reports"
-	write_conf "$conf" "$WORK_DIR/reject-$name-reports"
+	write_conf "$conf" "$WORK_DIR/reject-$name-reports" "$PCAP"
 	timeout -s KILL "$RUN_TIMEOUT" "$PROBE" -c "$conf" -t "$PCAP" "$@" >"$log" 2>&1
 	rc=$?
 	if [ "$rc" -eq 3 ] && ! grep -q "reached to the end of pcap file" "$log"; then
