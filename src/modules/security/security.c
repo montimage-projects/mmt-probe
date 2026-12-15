@@ -191,11 +191,11 @@ static int _security_packet_handler( const ipacket_t *ipacket, void *args ) {
 			uint64_t shed_session_id = 0;
 			if( shed_packet ){
 				shed_session_id = get_session_id( ipacket->session );
-				shed_packet = shed_session_id > dpi_context->session_timeout_overload_max_session_id;
+				shed_packet = shed_session_id != (uint64_t) -1
+						&& shed_session_id > dpi_context->session_timeout_overload_max_session_id;
 			}
 			if( shed_packet ){
-				if( shed_session_id != (uint64_t) -1
-						&& shed_session_id > context->overload_last_shed_session_id ){
+				if( shed_session_id > context->overload_last_shed_session_id ){
 					context->overload_last_shed_session_id = shed_session_id;
 					context->overload_shed_sessions++;
 				}

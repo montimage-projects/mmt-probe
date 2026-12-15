@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write deterministic captures exercising DPI-overload shedding episodes.
 
-Usage: gen_overload_episode_pcap.py OUT [episodes|eof]
+Usage: gen_overload_episode_pcap.py OUT [episodes|eof|below-threshold]
 """
 
 import struct
@@ -140,6 +140,15 @@ def write_eof(path: str) -> None:
     out.close()
 
 
+def write_below_threshold(path: str) -> None:
+    out = Writer(path)
+    # Five alert-producing TCP sessions stay below the test threshold of ten,
+    # so enabling shedding must not change either alerts or reports.
+    out.tcp(5, rate=20)
+    out.arp(2)
+    out.close()
+
+
 def main() -> None:
     if len(sys.argv) < 2 or len(sys.argv) > 3:
         raise SystemExit("usage: gen_overload_episode_pcap.py OUT [episodes|eof]")
@@ -148,6 +157,8 @@ def main() -> None:
         write_episodes(sys.argv[1])
     elif mode == "eof":
         write_eof(sys.argv[1])
+    elif mode == "below-threshold":
+        write_below_threshold(sys.argv[1])
     else:
         raise SystemExit(f"unknown mode: {mode}")
 

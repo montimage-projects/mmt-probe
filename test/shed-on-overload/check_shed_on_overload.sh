@@ -62,8 +62,10 @@ command -v timeout > /dev/null && TIMEOUT="timeout -s KILL $RUN_TIMEOUT"
 
 EPISODES_PCAP=$WORK_DIR/episodes.pcap
 EOF_PCAP=$WORK_DIR/eof-mid-overload.pcap
+BELOW_PCAP=$WORK_DIR/below-threshold.pcap
 python3 "$GEN" "$EPISODES_PCAP" episodes || fail "cannot generate $EPISODES_PCAP"
 python3 "$GEN" "$EOF_PCAP" eof || fail "cannot generate $EOF_PCAP"
+python3 "$GEN" "$BELOW_PCAP" below-threshold || fail "cannot generate $BELOW_PCAP"
 
 write_conf() {
 	cat > "$1" <<EOF
@@ -253,6 +255,35 @@ if [ -z "$problems" ]; then
 	echo "PASS eof-mid-overload (release logged $first_count sessions not verified)"
 else
 	report_failure eof-mid-overload "$problems" "$log"
+fi
+
+
+nb_run=$((nb_run + 1))
+result=$(run_probe benign-default "$BELOW_PCAP" "")
+check=$(check_common benign-default "$result")
+problems=${check%%|*}
+default_log=${check#*|}
+result=$(run_probe benign-shed-on "$BELOW_PCAP" true)
+check=$(check_common benign-shed-on "$result")
+problems="$problems${check%%|*}"
+on_log=${check#*|}
+default_benign_alerts=$(alert_count "$default_log")
+on_benign_alerts=$(alert_count "$on_log")
+[ "$default_benign_alerts" -gt 0 ] || problems="$problems default-benign-alerts=$default_benign_alerts"
+[ "$on_benign_alerts" -eq "$default_benign_alerts" ] || problems="$problems alerts=$on_benign_alerts/$default_benign_alerts"
+[ "$(count_lines "DPI session overload shedding episode" "$on_log")" -eq 0 ] || problems="$problems unexpected-shedding-lines"
+[ "$(count_lines "active sessions reached the overload threshold" "$on_log")" -eq 0 ] || problems="$problems unexpected-overload"
+if sh "$SELF_DIR/check_benign_reports.sh" "$WORK_DIR/benign-default-reports" "$WORK_DIR/benign-shed-on-reports" >"$WORK_DIR/benign-compare.log" 2>&1; then
+	:
+else
+	problems="$problems reports-differ"
+fi
+benign_rows=$(cat "$WORK_DIR/benign-default-reports"/*data.* 2>/dev/null | wc -l | tr -d ' ')
+[ "$benign_rows" -gt 0 ] 2>/dev/null || problems="$problems report-rows=$benign_rows"
+if [ -z "$problems" ]; then
+	echo "PASS benign-no-overload ($on_benign_alerts alerts and $benign_rows report rows identical with shedding enabled)"
+else
+	report_failure benign-no-overload "$problems" "$on_log"
 fi
 
 if [ "$nb_fail" -gt 0 ]; then
