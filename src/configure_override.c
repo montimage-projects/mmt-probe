@@ -29,6 +29,15 @@ const identity_t* conf_get_identity_from_string( const char * ident_str ){
 	return NULL;
 }
 
+static bool _parse_u32_range( uint32_t *result, const char *value, uint32_t min, uint32_t max ){
+	char *end = NULL;
+	unsigned long val = strtoul( value, &end, 10 );
+	if( *value == '\0' || *end != '\0' || value[0] == '-' || val < min || val > max )
+		return false;
+	*result = val;
+	return true;
+}
+
 
 /*
  * The enum-like parameters: their value is a name, parsed by the same
@@ -90,6 +99,20 @@ const char* conf_validate_data_value( const identity_t *ident, const char *data_
 		snprintf( error_reason, sizeof( error_reason),
 				"Expect a number from 0 to %d as value of '%s' (not '%s')",
 				PCAP_FILE_SNAP_LEN_MAX, ident->ident, data_value );
+		return error_reason;
+	case CONF_ATT__SESSION_TIMEOUT__OVERLOAD_ACTIVE_SESSIONS:
+		if( _parse_u32_range( &u32_val, data_value, 0, 100000000 ) )
+			return NULL;
+		snprintf( error_reason, sizeof( error_reason),
+				"Expect a number from 0 to 100000000 as value of '%s' (not '%s')",
+				ident->ident, data_value );
+		return error_reason;
+	case CONF_ATT__SESSION_TIMEOUT__OVERLOAD_SESSION_TIMEOUT:
+		if( _parse_u32_range( &u32_val, data_value, 1, 60000 ) )
+			return NULL;
+		snprintf( error_reason, sizeof( error_reason),
+				"Expect a number from 1 to 60000 as value of '%s' (not '%s')",
+				ident->ident, data_value );
 		return error_reason;
 	default:
 		break;
@@ -196,6 +219,26 @@ static inline conf_override_ret_t _override_element_by_ident( probe_conf_t *conf
 			return CONF_OVERRIDE__REFUSED;
 		}
 		//value does not change ==> do nothing
+		if( int_val == *((uint32_t *)field_ptr) )
+			return CONF_OVERRIDE__OK;
+		*((uint32_t *)field_ptr) = int_val;
+		return CONF_OVERRIDE__OK;
+	case CONF_ATT__SESSION_TIMEOUT__OVERLOAD_ACTIVE_SESSIONS:
+		if( ! _parse_u32_range( &int_val, value_str, 0, 100000000 ) ){
+			log_write( LOG_WARNING, "Unexpected value [%s] for [%s]: expect a number from 0 to 100000000",
+					value_str, ident->ident );
+			return CONF_OVERRIDE__REFUSED;
+		}
+		if( int_val == *((uint32_t *)field_ptr) )
+			return CONF_OVERRIDE__OK;
+		*((uint32_t *)field_ptr) = int_val;
+		return CONF_OVERRIDE__OK;
+	case CONF_ATT__SESSION_TIMEOUT__OVERLOAD_SESSION_TIMEOUT:
+		if( ! _parse_u32_range( &int_val, value_str, 1, 60000 ) ){
+			log_write( LOG_WARNING, "Unexpected value [%s] for [%s]: expect a number from 1 to 60000",
+					value_str, ident->ident );
+			return CONF_OVERRIDE__REFUSED;
+		}
 		if( int_val == *((uint32_t *)field_ptr) )
 			return CONF_OVERRIDE__OK;
 		*((uint32_t *)field_ptr) = int_val;

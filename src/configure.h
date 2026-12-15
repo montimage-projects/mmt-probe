@@ -157,6 +157,7 @@ typedef struct security_conf_struct{
 	bool is_report_rule_description;
 	conf_security_ignore_remain_flow_t ignore_remain_flow;
 	uint16_t threads_size;
+	bool shed_on_overload;
 	char *excluded_rules;
 	char *rules_mask;
 	char *stix_priority; //per-rule priority override of STIX bundles, e.g., "(critical:4,5)(high:56)"
@@ -238,6 +239,8 @@ typedef struct session_timeout_conf_struct{
 	uint32_t long_session_timeout;
 	uint32_t short_session_timeout;
 	uint32_t live_session_timeout;
+	uint32_t overload_active_sessions;
+	uint32_t overload_session_timeout;
 }session_timeout_conf_t;
 
 /**

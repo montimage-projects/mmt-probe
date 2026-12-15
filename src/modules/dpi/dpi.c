@@ -101,9 +101,44 @@ static void _ending_session_handler(const mmt_session_t * dpi_session, void * us
 /// <=== end of session handler============================
 
 /// packet handler=========================================
+static inline void _update_session_timeout_overload( dpi_context_t *context ){
+	const session_timeout_conf_t *config = context->probe_config->session_timeout;
+	if( config->overload_active_sessions == 0 )
+		return;
+
+	uint64_t active_sessions = get_active_session_count( context->dpi_handler );
+	if( active_sessions == MMT_INVALID_SESSION_COUNT )
+		return;
+
+	if( !context->session_timeout_overloaded ){
+		if( active_sessions < config->overload_active_sessions )
+			return;
+		context->session_timeout_overloaded = true;
+		context->session_timeout_overload_max_session_id = context->max_session_id_seen;
+		set_default_session_timed_out( context->dpi_handler, config->overload_session_timeout );
+		log_write( LOG_WARNING,
+				"Worker %u: %"PRIu64" active sessions reached the overload threshold %u: new sessions use a timeout of %u seconds",
+				context->worker_index, active_sessions,
+				config->overload_active_sessions, config->overload_session_timeout );
+		return;
+	}
+
+	if( active_sessions <= config->overload_active_sessions / 2 ){
+		context->session_timeout_overloaded = false;
+		context->session_timeout_overload_max_session_id = 0;
+		set_default_session_timed_out( context->dpi_handler, config->default_session_timeout );
+		log_write( LOG_WARNING,
+				"Worker %u: active sessions decreased to %"PRIu64": the normal default session timeout of %u seconds is restored",
+				context->worker_index, active_sessions, config->default_session_timeout );
+	}
+}
+
 //this callback is called each time when a packet is coming
 static int _packet_handler(const ipacket_t * ipacket, void * user_args) {
 	dpi_context_t *context = (dpi_context_t *)user_args;
+	uint64_t session_id = get_session_id_from_packet( ipacket );
+	if( session_id != MMT_NO_SESSION_ID && session_id > context->max_session_id_seen )
+		context->max_session_id_seen = session_id;
 	//when packet is below to one session
 	if( ipacket->session != NULL ){
 		packet_session_t *session = dpi_get_packet_session(ipacket);
@@ -125,6 +160,8 @@ static int _packet_handler(const ipacket_t * ipacket, void * user_args) {
 		event_based_report_callback_on_receiving_packet( ipacket, context->event_reports );
 		query_based_report_callback_on_receiving_packet( ipacket, context->query_reports );
 	)
+
+	_update_session_timeout_overload( context );
 	return 0;
 }
 
