@@ -1,3 +1,7 @@
+## Unreleased
+- changed `security.shed-on-overload` to default off so sessions opened during a flood are verified unless an operator explicitly accepts the overload memory bound
+- added once-per-overload-episode security shedding logs with the number of sessions not verified
+
 ## v1.6.5 (05 Nov 2026)
   - fixed bug which generated session-based reports every packet 
 

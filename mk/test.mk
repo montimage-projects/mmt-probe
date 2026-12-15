@@ -378,6 +378,18 @@ test-arp-threadnb: compile
 	@echo "[TEST] ARP alerts vs thread-nb"
 	$(QUIET) sh $(TOP_DIR)/test/arp-threadnb/check_arp_threadnb.sh $(TOP_DIR)/$(APP)
 
+# security.shed-on-overload default and episode logging (issue #66): generated
+# captures cross a small overload threshold in three episodes: the first sheds
+# no session, then one new TCP session is shed per episode. The security-enabled
+# checks cover the default-off behavior, per-episode session counts, end logging
+# when overload clears, and end logging when EOF arrives mid-episode. Skipped on
+# a build without SECURITY_MODULE or without the installed rules. The compile
+# prerequisite keeps a parallel `make -j test` on a clean tree from racing the build.
+.PHONY: test-shed-on-overload
+test-shed-on-overload: compile
+	@echo "[TEST] security shed-on-overload"
+	$(QUIET) sh $(TOP_DIR)/test/shed-on-overload/check_shed_on_overload.sh $(TOP_DIR)/$(APP)
+
 .PHONY: test
-test: test-stix test-report-overflow-stix test-snaplen test-crash test-report-overflow test-dynconf-reply test-online-signals test-errno-signal test-double-signal test-hash test-file-output-unset test-output-format test-sysreport-channel test-sysreport-period test-alert-delivery test-mqtt-output test-mqtt-dead-channel test-uninit-timer test-arp-threadnb
+test: test-stix test-report-overflow-stix test-snaplen test-crash test-report-overflow test-dynconf-reply test-online-signals test-errno-signal test-double-signal test-hash test-file-output-unset test-output-format test-sysreport-channel test-sysreport-period test-alert-delivery test-mqtt-output test-mqtt-dead-channel test-uninit-timer test-arp-threadnb test-shed-on-overload
 	@:

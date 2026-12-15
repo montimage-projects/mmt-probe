@@ -89,21 +89,33 @@ and `-X session-timeout.overload-session-timeout=...`.
 
 ## `security.shed-on-overload`
 
-`security.shed-on-overload` (default `true`) controls how the security module
-reacts when the DPI session overload protection above is active. While a worker
-is overloaded, packets belonging to sessions created after that overload began
-are not encapsulated for MMT-Security. Packets of sessions that already existed,
-and packets without a session, continue to be verified. When the overload ends,
-verification of newly created sessions resumes automatically.
+`security.shed-on-overload` (default `false`) controls how the security module
+reacts when the DPI session overload protection above is active. It has an
+effect only when `session-timeout.overload-active-sessions` is nonzero. While a
+worker is overloaded and shedding is enabled, packets belonging to sessions
+created after that overload began are not encapsulated for MMT-Security.
+Packets of sessions that already existed, and packets without a session,
+continue to be verified. When the overload ends, verification of newly created
+sessions resumes automatically.
 
-This prevents the security engine's fixed-size, reference-counted packet messages
-and the correlation instances/execution traces that retain them from growing with
-a spoofed-source one-packet-flow flood. The documented eviction effect is that
-security reports can be incomplete for sessions created during an overload;
-DPI/session reporting still follows the overload timeout rules. Traffic that
-never reaches `session-timeout.overload-active-sessions` is unaffected. Set the
-parameter to `false` to send every packet to MMT-Security even during overload.
-It can also be set with `-X security.shed-on-overload=true|false`.
+The default `false` sends every packet to MMT-Security even during overload.
+This preserves detection and alert completeness, but a spoofed-source
+one-packet-flow flood can make the security engine's fixed-size,
+reference-counted packet messages and the correlation instances/execution
+traces that retain them grow without the shedding bound. Enable the parameter
+on memory-constrained deployments or when flood traffic must not exhaust the
+probe, accepting that security reports can be incomplete for sessions created
+during an overload. DPI/session reporting still follows the overload timeout
+rules in either mode. Traffic that never reaches
+`session-timeout.overload-active-sessions` is unaffected.
+
+When shedding is enabled and a worker enters session overload, the worker logs
+a line of the form `DPI session overload shedding episode N started`. When
+the episode ends, including when the capture or worker ends while overload is
+still active, it logs `DPI session overload shedding episode N ended: M
+sessions were not verified`. `M` is the number of distinct sessions whose
+packets were actually shed on that worker during that episode. The parameter can also be set with
+`-X security.shed-on-overload=true|false`.
 
 ## `event-report`
 
