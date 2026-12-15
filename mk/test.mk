@@ -382,7 +382,8 @@ test-arp-threadnb: compile
 # captures cross a small overload threshold in three episodes: the first sheds
 # no session, then one new TCP session is shed per episode. The security-enabled
 # checks cover the default-off behavior, per-episode session counts, end logging
-# when overload clears, and end logging when EOF arrives mid-episode. Skipped on
+# when overload clears, end logging when EOF arrives mid-episode, and an overload
+# threshold crossing on a capture's final packet. Skipped on
 # a build without SECURITY_MODULE or without the installed rules. The compile
 # prerequisite keeps a parallel `make -j test` on a clean tree from racing the build.
 .PHONY: test-shed-on-overload

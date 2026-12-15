@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Write deterministic captures exercising DPI-overload shedding episodes.
 
-Usage: gen_overload_episode_pcap.py OUT [episodes|eof|below-threshold]
+Usage: gen_overload_episode_pcap.py OUT [episodes|eof|final-crossing|below-threshold]
 """
 
 import struct
@@ -140,6 +140,15 @@ def write_eof(path: str) -> None:
     out.close()
 
 
+def write_final_crossing(path: str) -> None:
+    out = Writer(path)
+    # Exactly reach the test threshold of ten on the capture's final packet.
+    # No later packet gives the security handler another chance to observe the
+    # overload state, so the episode must already have been noticed here.
+    out.tcp(10)
+    out.close()
+
+
 def write_below_threshold(path: str) -> None:
     out = Writer(path)
     # Five alert-producing TCP sessions stay below the test threshold of ten,
@@ -151,12 +160,14 @@ def write_below_threshold(path: str) -> None:
 
 def main() -> None:
     if len(sys.argv) < 2 or len(sys.argv) > 3:
-        raise SystemExit("usage: gen_overload_episode_pcap.py OUT [episodes|eof]")
+        raise SystemExit("usage: gen_overload_episode_pcap.py OUT [episodes|eof|final-crossing|below-threshold]")
     mode = sys.argv[2] if len(sys.argv) == 3 else "episodes"
     if mode == "episodes":
         write_episodes(sys.argv[1])
     elif mode == "eof":
         write_eof(sys.argv[1])
+    elif mode == "final-crossing":
+        write_final_crossing(sys.argv[1])
     elif mode == "below-threshold":
         write_below_threshold(sys.argv[1])
     else:

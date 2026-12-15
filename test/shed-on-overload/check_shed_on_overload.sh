@@ -5,7 +5,8 @@
 # packets were not verified. The generated capture starts with an overload
 # episode in which no new session is shed, then uses ten one-packet TCP
 # sessions to cross a test threshold of ten followed by exactly one new TCP
-# session; interleaved ARP packets are session-less and are never counted.
+# session; interleaved ARP packets are session-less and are never counted. A
+# separate capture crosses the threshold on its final packet.
 #
 # Usage: check_shed_on_overload.sh [PROBE] [WORKDIR]
 # Overrides via env: RUN_TIMEOUT (seconds per run, default 120).
@@ -62,9 +63,11 @@ command -v timeout > /dev/null && TIMEOUT="timeout -s KILL $RUN_TIMEOUT"
 
 EPISODES_PCAP=$WORK_DIR/episodes.pcap
 EOF_PCAP=$WORK_DIR/eof-mid-overload.pcap
+FINAL_CROSSING_PCAP=$WORK_DIR/final-crossing.pcap
 BELOW_PCAP=$WORK_DIR/below-threshold.pcap
 python3 "$GEN" "$EPISODES_PCAP" episodes || fail "cannot generate $EPISODES_PCAP"
 python3 "$GEN" "$EOF_PCAP" eof || fail "cannot generate $EOF_PCAP"
+python3 "$GEN" "$FINAL_CROSSING_PCAP" final-crossing || fail "cannot generate $FINAL_CROSSING_PCAP"
 python3 "$GEN" "$BELOW_PCAP" below-threshold || fail "cannot generate $BELOW_PCAP"
 
 write_conf() {
@@ -255,6 +258,30 @@ if [ -z "$problems" ]; then
 	echo "PASS eof-mid-overload (release logged $first_count sessions not verified)"
 else
 	report_failure eof-mid-overload "$problems" "$log"
+fi
+
+nb_run=$((nb_run + 1))
+result=$(run_probe final-crossing "$FINAL_CROSSING_PCAP" true)
+check=$(check_common final-crossing "$result")
+problems=${check%%|*}
+log=${check#*|}
+starts=$(count_lines "DPI session overload shedding episode .* started" "$log")
+ends=$(count_lines "DPI session overload shedding episode .* ended" "$log")
+counts=$(shed_counts "$log")
+overload_starts=$(count_lines "active sessions reached the overload threshold" "$log")
+start_line=$(line_no "DPI session overload shedding episode .* started" "$log")
+end_line=$(line_no "DPI session overload shedding episode .* ended" "$log")
+eof_line=$(line_no "reached to the end of pcap file" "$log")
+[ "$overload_starts" -eq 1 ] || problems="$problems overload-episodes=$overload_starts"
+[ "$starts" -eq 1 ] || problems="$problems start-lines=$starts"
+[ "$ends" -eq 1 ] || problems="$problems end-lines=$ends"
+[ "$counts" = "0" ] || problems="$problems counts='$counts'"
+[ "$start_line" -gt 0 ] && [ "$eof_line" -gt "$start_line" ] || problems="$problems start-not-before-eof($start_line>=$eof_line)"
+[ "$end_line" -gt "$eof_line" ] || problems="$problems end-not-after-eof($end_line<=$eof_line)"
+if [ -z "$problems" ]; then
+	echo "PASS final-crossing (final-packet overload episode started before EOF and ended with 0 sessions not verified)"
+else
+	report_failure final-crossing "$problems" "$log"
 fi
 
 

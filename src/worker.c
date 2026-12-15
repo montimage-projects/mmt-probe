@@ -189,10 +189,12 @@ void worker_on_start( worker_context_t *worker_context ){
 
 	);
 
-	worker_context->dpi_context = dpi_alloc_init( config,
-			worker_context->dpi_handler, worker_context->output, worker_context->index );
-
 #ifdef SECURITY_MODULE
+	/* MMT-DPI dispatches packet handlers in reverse registration order.
+	 * Register security before DPI so DPI's per-packet overload update runs
+	 * before security decides whether to shed that same packet. The security
+	 * context does not use dpi_context while it is being allocated, and no
+	 * packet is processed before it is linked below. */
 	worker_context->security = security_worker_alloc_init(
 		config->reports.security,
 		worker_context->dpi_handler,
@@ -201,6 +203,12 @@ void worker_on_start( worker_context_t *worker_context ){
 		worker_context->output,
 		config->is_enable_tcp_reassembly
 		);
+#endif
+
+	worker_context->dpi_context = dpi_alloc_init( config,
+			worker_context->dpi_handler, worker_context->output, worker_context->index );
+
+#ifdef SECURITY_MODULE
 	if( worker_context->security != NULL )
 		worker_context->security->dpi_context = (struct dpi_context_struct *) worker_context->dpi_context;
 #endif
